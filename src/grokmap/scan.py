@@ -44,7 +44,7 @@ def is_comment_only(norm: str, path: str) -> bool:
     ext = Path(path).suffix.lower() if path else ""
     if norm.startswith("#") and (not ext or ext in _HASH_COMMENT_EXTS):
         # Keep C preprocessor directives (e.g. `#include`, `#define`) out of comment skipping.
-        return not (ext in _SLASH_COMMENT_EXTS)
+        return ext not in _SLASH_COMMENT_EXTS
     if norm.startswith("//") and (not ext or ext in _SLASH_COMMENT_EXTS):
         return True
     if norm.startswith("--") and (not ext or ext in _DASH_COMMENT_EXTS):
