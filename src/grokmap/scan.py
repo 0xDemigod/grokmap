@@ -23,17 +23,49 @@ _TRIVIAL = re.compile(r"^[\W_]{0,3}$")
 _WS = re.compile(r"\s+")
 
 _HASH_COMMENT_EXTS = {
-    ".py", ".pyi", ".sh", ".bash", ".zsh", ".rb", ".pl", ".r", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf",
+    ".py",
+    ".pyi",
+    ".sh",
+    ".bash",
+    ".zsh",
+    ".rb",
+    ".pl",
+    ".r",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".cfg",
+    ".conf",
 }
 _SLASH_COMMENT_EXTS = {
-    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp",
-    ".hpp", ".cs", ".scala", ".php", ".css", ".scss", ".sass", ".less",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".go",
+    ".rs",
+    ".java",
+    ".kt",
+    ".swift",
+    ".c",
+    ".h",
+    ".cc",
+    ".cpp",
+    ".hpp",
+    ".cs",
+    ".scala",
+    ".php",
+    ".css",
+    ".scss",
+    ".sass",
+    ".less",
 }
 _DASH_COMMENT_EXTS = {".sql", ".lua", ".hs", ".elm", ".ada"}
 _HTML_COMMENT_EXTS = {".html", ".htm", ".xml", ".svg", ".md", ".vue", ".svelte"}
-_IMPORT_RE = re.compile(
-    r"^(?:import\s+|from\s+\S+\s+import\s+|use\s+|#include\s*[<\"])|(?:\brequire\s*\()"
-)
+_IMPORT_RE = re.compile(r"^(?:import\s+|from\s+\S+\s+import\s+|use\s+|#include\s*[<\"])|(?:\brequire\s*\()")
 
 
 def normalize(line: str) -> str:
