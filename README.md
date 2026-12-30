@@ -318,6 +318,43 @@ jobs:
   `[![comprehension debt](https://raw.githubusercontent.com/OWNER/REPO/grokmap-badge/grokmap-badge.svg)](https://github.com/Aadithya-kl/grokmap)`
 - **Mondays:** a digest comment on a "Grok-map weekly digest" issue: new AI code, what the team checked, the trend, and what's still unverified. Close the issue to stop it.
 
+### PR-only workflow
+
+If you only want pull-request diff comments (without the badge branch or weekly digest issue), save this as `.github/workflows/grokmap.yml`:
+
+```yaml
+name: grokmap
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  grokmap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0          # git blame needs full history
+          persist-credentials: false
+
+      - id: grokmap
+        uses: Aadithya-kl/grokmap@v0   # or pin a commit SHA
+        with:
+          comment: true           # post and update one PR summary comment (default)
+          report: true            # upload HTML heatmap artifact (default)
+          # max-unread-critical: 0   # fail if the PR adds unverified AI lines on critical paths
+          # max-unread: 200          # fail if the PR adds more than 200 unverified AI lines
+          # max-debt: 40             # fail if total comprehension debt exceeds 40%
+          # critical: true           # apply max-debt only to critical paths in .grokmap.toml
+          # working-directory: "."   # subfolder if actions/checkout used path:
+```
+
+The action also exposes `steps.grokmap.outputs.debt` (comprehension debt %) and `steps.grokmap.outputs.ai-lines` (AI-written lines at `HEAD`) for later steps in the same job.
+
 ### Troubleshooting FAQ
 
 - **Why does `grokmap` warn about a shallow clone in CI?**
