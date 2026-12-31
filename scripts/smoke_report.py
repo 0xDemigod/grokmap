@@ -8,7 +8,26 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Page, sync_playwright
+
+
+def check_search_shortcuts(page: Page, errors: list[str]) -> None:
+    search = page.locator("#q")
+    rows = page.locator("#files tbody tr")
+    original_rows = rows.all_text_contents()
+    for theme in ("light", "dark"):
+        page.locator("#theme").click()
+        page.locator("#all").focus()
+        page.keyboard.press("/")
+        if not search.evaluate("el => el === document.activeElement") or search.input_value():
+            errors.append(f"{theme}: / did not focus the empty file filter")
+        query = "___grokmap_shortcut_smoke___/"
+        page.keyboard.type(query)
+        if search.input_value() != query or "No matching files" not in rows.all_text_contents():
+            errors.append(f"{theme}: typing (including /) did not filter the file list")
+        page.keyboard.press("Escape")
+        if search.input_value() or rows.all_text_contents() != original_rows:
+            errors.append(f"{theme}: Escape did not clear the filter and restore the file list")
 
 
 def main(path: str) -> int:
@@ -28,6 +47,7 @@ def main(path: str) -> int:
                 errors.append("the file list is empty")
             if page.locator("#treemap .cell[tabindex='0']").count() == 0:
                 errors.append("the treemap has no focusable boxes")
+            check_search_shortcuts(page, errors)
         browser.close()
     for e in errors:
         print(f"report smoke test: {e}", file=sys.stderr)
