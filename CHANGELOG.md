@@ -10,6 +10,7 @@
 ### Added
 - `grokmap trend --until YYYY-MM-DD` sets an inclusive UTC end date, optionally paired with `--since`.
 - Docs: add minimal copy-pasteable PR-only GitHub Actions workflow under `## In CI` in `README.md`.
+- `ci/gitlab-ci.yml`: a GitLab CI job with the summary, the HTML report as an artifact and, on merge requests, the AI-written lines the change adds, also as a note when a token is set. The README's CI section describes it.
 
 ### Added
 

@@ -356,6 +356,15 @@ jobs:
 
 The action also exposes `steps.grokmap.outputs.debt` (comprehension debt %) and `steps.grokmap.outputs.ai-lines` (AI-written lines at `HEAD`) for later steps in the same job.
 
+### GitLab CI
+
+Copy the job in [`ci/gitlab-ci.yml`](ci/gitlab-ci.yml) into your `.gitlab-ci.yml`. It runs on merge requests and on your default branch, prints the summary in the job log and keeps the HTML heatmap as an artifact. On merge requests it also prints the AI-written lines the change adds, compared with the target branch.
+
+- **Full history:** the job sets `GIT_DEPTH: "0"`. GitLab clones only the latest commits by default, and blame needs all of them.
+- **A note on the merge request:** add a masked CI/CD variable `GROKMAP_GITLAB_TOKEN` with a project access token (Reporter role, `api` scope). The job then posts one note and keeps it up to date. Don't mark the variable as protected, or merge requests from unprotected branches don't get it. Anyone who can push a branch can use the token in a job.
+- **Limits:** everything is report-only until you uncomment one of the last lines of the script. Settings and ledger come from the target branch, as in the Action. The job itself comes from the merge request's own `.gitlab-ci.yml`, so a change to that file needs a review.
+- **Merge requests from forks** run in the fork, without your token, so they get no note. The job fetches the target branch from your project, which works when your project is public.
+
 ### Troubleshooting FAQ
 
 - **Why does `grokmap` warn about a shallow clone in CI?**

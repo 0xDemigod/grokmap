@@ -36,6 +36,7 @@ grokmap -C /tmp/grokmap-demo report --open
 | `src/grokmap/agent_tools.py`, `mcp_server.py`, `mcp_models.py` | the MCP server: plain functions, the tool wrappers, typed results |
 | `editors/vscode/` | the VS Code extension (TypeScript; `npm test` there) |
 | `action.yml` | the GitHub Action |
+| `ci/gitlab-ci.yml` | the GitLab CI job |
 
 ## Good first issues: where to start
 
