@@ -298,7 +298,7 @@ def cmd_diff(args) -> int:
     except gitutil.GitError:
         print(f"grokmap diff: can't compare with '{args.base}'. Fetch it first (e.g. git fetch origin main).", file=sys.stderr)
         return 2
-    claimed = prdiff.self_reported(root, args.base)
+    claimed = prdiff.self_reported(root, args.base, cfg)
     if args.json:
         print(
             json.dumps(

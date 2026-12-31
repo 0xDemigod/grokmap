@@ -116,7 +116,7 @@ def md_code(text: str) -> str:
     return f"{fence}{pad}{text}{pad}{fence}"
 
 
-def self_reported(root: Path, base: str) -> dict | None:
+def self_reported(root: Path, base: str, cfg: Config) -> dict | None:
     """Ledger records this branch adds, compared with the ledger CI trusts (--ledger-file).
 
     They are listed separately in the PR comment: anyone can add a line to the ledger, so reviewers
@@ -132,14 +132,16 @@ def self_reported(root: Path, base: str) -> dict | None:
         return {"records": [], "committers": []}
     try:
         sha = gitutil.resolve_commit(root, base)
-        log = gitutil.run_git(["log", "--format=%an <%ae>", f"{sha}..HEAD", "--", ".grokmap/ledger.jsonl"], root, check=False)
+        fmt = "%ae" if cfg.people == "pseudonymous" else "%an <%ae>"
+        log = gitutil.run_git(["log", f"--format={fmt}", f"{sha}..HEAD", "--", ".grokmap/ledger.jsonl"], root, check=False)
     except gitutil.GitError:
         log = ""
     return {
         "records": [
-            {"who": r.who, "path": r.path, "lines": r.size, "method": r.method, "score": round(r.score, 2)} for r in added
+            {"who": cfg.person(r.who), "path": r.path, "lines": r.size, "method": r.method, "score": round(r.score, 2)}
+            for r in added
         ],
-        "committers": sorted(set(log.split("\n")) - {""}),
+        "committers": sorted({cfg.person(author) for author in log.splitlines() if author}),
     }
 
 

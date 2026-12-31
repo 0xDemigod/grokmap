@@ -41,7 +41,8 @@ def read_codeowners(root: Path) -> list[tuple[str, list[str]]]:
 
 
 def rules(root: Path, cfg: Config) -> list[tuple[str, list[str]]]:
-    return list(cfg.owners.items()) if cfg.owners else read_codeowners(root)
+    rules = list(cfg.owners.items()) if cfg.owners else read_codeowners(root)
+    return [(glob, [cfg.person(owner) for owner in people]) for glob, people in rules]
 
 
 def owners_for(path: str, owner_rules: list[tuple[str, list[str]]]) -> list[str]:
