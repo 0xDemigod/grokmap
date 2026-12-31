@@ -86,6 +86,7 @@ class Config:
     include: list[str] = field(default_factory=list)
     exclude: list[str] = field(default_factory=list)
     critical: list[str] = field(default_factory=list)
+    packages: list[str] = field(default_factory=list)  # globs of the folders that are packages of a monorepo
     ai_patterns: dict[str, str] = field(default_factory=dict)
     ai_commits: dict[str, str] = field(default_factory=dict)
     owners: dict[str, list[str]] = field(default_factory=dict)  # glob -> people who should understand it
@@ -110,6 +111,18 @@ class Config:
 
     def is_critical(self, path: str) -> bool:
         return any(match(path, g) for g in self.critical)
+
+    def package_of(self, path: str) -> str | None:
+        """The innermost folder above the file that `packages` lists, or None.
+
+        Unlike in the other settings, a glob with no slash is a folder at the top of the repository.
+        """
+        parts = path.split("/")
+        for i in range(len(parts) - 1, 0, -1):
+            folder = "/".join(parts[:i])
+            if _package_globs(tuple(self.packages)).fullmatch(folder):
+                return folder
+        return None
 
 
 def match(path: str, pattern: str) -> bool:
@@ -149,6 +162,12 @@ def _glob(pattern: str) -> re.Pattern[str]:
     return re.compile("".join(out))
 
 
+@functools.lru_cache(maxsize=8)
+def _package_globs(globs: tuple[str, ...]) -> re.Pattern[str]:
+    """One pattern for all of them: a large monorepo asks this for every folder above every file."""
+    return re.compile("|".join(f"(?:{_glob(g.removeprefix('./').strip('/')).pattern})" for g in globs) or r"(?!)")
+
+
 CONFIG_OVERRIDE: Path | None = None  # --config-file: read settings from here instead of the repository
 
 
@@ -182,7 +201,7 @@ def _load_config(root: Path) -> Config:
     for key in ("pass_score", "decay_days", "max_debt", "max_file_lines"):
         if key in data:
             setattr(cfg, key, check_value(key, data[key]))
-    for key in ("include", "exclude", "critical", "ignore_commits", "skip"):
+    for key in ("include", "exclude", "critical", "packages", "ignore_commits", "skip"):
         if key in data:
             value = data[key]
             if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
@@ -237,7 +256,7 @@ class ConfigError(ValueError):
 
 
 KNOWN_KEYS = {
-    "pass_score", "decay_days", "max_debt", "max_file_lines", "include", "exclude", "critical",
+    "pass_score", "decay_days", "max_debt", "max_file_lines", "include", "exclude", "critical", "packages",
     "ignore_commits", "skip", "ai_patterns", "ai_commits", "people", "owners",
 }  # fmt: skip
 
@@ -283,6 +302,8 @@ max_debt = 40
 exclude = []
 # Paths where debt matters most; `grokmap check --critical` only looks at these.
 critical = []
+# The packages of a monorepo, for a row each in `grokmap status` and `grokmap check --per-package`.
+# packages = ["packages/*", "apps/*"]
 
 # Extra AI signatures: tool = "regex on the commit message", or "author:regex".
 [grokmap.ai_patterns]

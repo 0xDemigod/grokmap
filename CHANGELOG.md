@@ -13,6 +13,7 @@
 
 ### Added
 
+- Monorepos: `packages = ["packages/*"]` in the settings gives `grokmap status` a row for each package, and the report a "By package" table and a treemap that starts at the packages. `grokmap check --per-package` fails if any package is above the limit.
 - `grokmap verify-ledger [--json]` checks the ledger for damaged lines, prints the number and the problem of each, and exits 1 if there are any.
 - `grokmap tour --json` prints the tour's totals and the files to start with as JSON, including `schema_version`. It still writes nothing.
 - `grokmap config reset KEY` restores a scalar setting (`pass_score`, `decay_days`, or `max_debt`) to its default value.

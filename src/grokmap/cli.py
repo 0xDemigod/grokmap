@@ -24,6 +24,8 @@ from grokmap.scan import STATE_GITIGNORE, scan_repo
 from grokmap.score import evaluate
 
 ROW = "{:<52} {:>7} {:>7} {:>10} {:>7}"
+PACKAGE_ROW = "{:<36} {:>7} {:>6} {:>6}  {}"
+NO_PACKAGE = "outside every package"
 
 
 _NO_COLOR = False
@@ -144,6 +146,7 @@ def cmd_status(args) -> int:
             "total": res.total.to_dict(),
             "critical": res.critical.to_dict() if res.critical_files else None,
             "critical_files": sorted(p for p in res.critical_files if p in files),
+            **({"packages": [p.to_dict() for p in res.packages]} if cfg.packages else {}),
             **({"shallow": True, "warning": SHALLOW_WARNING} if scan.shallow else {}),
             "excluded_files": scan.excluded,
             "skipped_files": len(scan.skipped),
@@ -203,6 +206,13 @@ def cmd_status(args) -> int:
         print(f"  Critical paths       {_debt_label(c.debt_pct, c.ai)} debt over {c.lines:,} lines")
     if t.people:
         print(f"  Understood by        {', '.join(f'{p} ({n:,})' for p, n in t.people.most_common(5))}")
+    if res.packages:
+        print()
+        print(_c(PACKAGE_ROW.format("Packages", "lines", "AI", "debt", "riskiest file"), "1"))
+        for p in res.packages:
+            name, s = p.path or NO_PACKAGE, p.stats
+            name = name if len(name) <= 36 else "…" + name[-35:]
+            print(PACKAGE_ROW.format(name, s.lines, f"{s.ai_pct:.0f}%", f"{s.debt_pct:.0f}%", p.riskiest or "-"))
     if rows:
         print()
         print(_c(ROW.format("Matching files" if filtered else "Riskiest files", "lines", "AI", "unverified", "debt"), "1"))
@@ -244,6 +254,19 @@ def _markdown_summary(name, head, res, rows, filtered: bool) -> str:
         lines.append(f"| Debt on critical paths | {res.critical.debt_pct:.1f}% |")
     if t.tools:
         lines.append(f"| Agents | {', '.join(f'{md_code(k)} ({v:,})' for k, v in t.tools.most_common())} |")
+    if res.packages:
+        lines += [
+            "",
+            "**Packages**",
+            "",
+            "| Package | Lines | Written by AI | Debt | Riskiest file |",
+            "|---|---:|---:|---:|---|",
+        ]
+        lines += [
+            f"| {md_code(p.path) if p.path else NO_PACKAGE} | {p.stats.lines:,} | {p.stats.ai_pct:.0f}% | {p.stats.debt_pct:.0f}% "
+            f"| {md_code(p.riskiest) if p.riskiest else '-'} |"
+            for p in res.packages
+        ]
     if rows:
         title = "Matching files" if filtered else "Riskiest files"
         lines += ["", f"**{title}**", "", "| File | AI lines | Not verified | Debt |", "|---|---:|---:|---:|"]
@@ -359,12 +382,22 @@ def cmd_badge(args) -> int:
 
 def cmd_check(args) -> int:
     root, cfg = _context(args)
+    if args.per_package and not cfg.packages:
+        print('grokmap check: no packages configured (set `packages = ["packages/*"]` in .grokmap.toml).', file=sys.stderr)
+        return 2
     if _refuse_shallow(args, root, "check"):
         return 2
     _, res = _analyze(root, cfg, args.no_cache)
     limit = args.max_debt if args.max_debt is not None else cfg.max_debt
     stats = res.critical if args.critical else res.total
     scope = "critical paths" if args.critical else "repository"
+    packages = sorted((p for p in res.packages if p.path), key=lambda p: -p.stats.debt_pct)
+    if args.per_package:
+        if not packages:
+            print(f"grokmap check: no scanned file is in a package ({', '.join(cfg.packages)}).", file=sys.stderr)
+            return 2
+        stats, scope = packages[0].stats, "packages"
+    over = [p for p in packages if p.stats.debt_pct > limit]
     if args.critical and not res.critical_files:
         if args.quiet:
             return 0
@@ -393,6 +426,8 @@ def cmd_check(args) -> int:
     worst_files = []
     if not ok:
         files = res.critical_files if args.critical else list(res.files)
+        if args.per_package:
+            files = [f for p in over for f in p.files]
         worst = sorted(files, key=lambda p: -res.files[p].debt)[:5]
         for p in worst:
             s = res.files[p]
@@ -407,6 +442,7 @@ def cmd_check(args) -> int:
                     "scope": scope,
                     "debt_pct": round(stats.debt_pct, 1),
                     "limit": limit,
+                    **({"packages_over_limit": [p.to_dict() for p in over]} if args.per_package else {}),
                     "worst_files": worst_files,
                 },
                 indent=2,
@@ -414,7 +450,14 @@ def cmd_check(args) -> int:
         )
         return 0 if ok else 1
     verdict = _c("PASS", "32") if ok else _c("FAIL", "31")
-    print(f"grokmap check {verdict}: {scope} comprehension debt {stats.debt_pct:.1f}% (limit {limit:.0f}%)")
+    if args.per_package:
+        print(
+            f"grokmap check {verdict}: {len(over)} of {len(packages)} package{prdiff._s(len(packages))} over the limit of {limit:.0f}%"
+        )
+        for p in over or packages[:1]:
+            print(f"  {p.path}: {p.stats.debt_pct:.1f}% comprehension debt")
+    else:
+        print(f"grokmap check {verdict}: {scope} comprehension debt {stats.debt_pct:.1f}% (limit {limit:.0f}%)")
     if not ok:
         print("Biggest contributors:")
         for item in worst_files:
@@ -645,6 +688,7 @@ def cmd_config(args) -> int:
         "include": cfg.include,
         "exclude": cfg.exclude,
         "critical": cfg.critical,
+        "packages": cfg.packages,
         "ai_patterns": cfg.ai_patterns,
     }
     if args.json:
@@ -653,7 +697,7 @@ def cmd_config(args) -> int:
     print(f"Grok-map settings for {root.name} (from {data['source'] or 'defaults'})")
     for k in ("pass_score", "decay_days", "max_debt"):
         print(f"  {k:<11} {data[k]}")
-    for k in ("critical", "exclude", "include"):
+    for k in ("critical", "packages", "exclude", "include"):
         print(f"  {k:<11} {', '.join(data[k]) or '-'}")
     return 0
 
@@ -1094,7 +1138,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("check", help="exit 1 when debt is above the limit (for CI)")
     s.add_argument("--max-debt", type=float, help="limit in percent (default: max_debt from config, 40)")
-    s.add_argument("--critical", action="store_true", help="only check paths listed as critical in config")
+    scope = s.add_mutually_exclusive_group()
+    scope.add_argument("--critical", action="store_true", help="only check paths listed as critical in config")
+    scope.add_argument(
+        "--per-package", action="store_true", help="check each of the packages in config, instead of the whole repository"
+    )
     s.add_argument("--no-cache", action="store_true")
     s.add_argument("--allow-shallow", action="store_true", help="decide even on a shallow clone (numbers will be incomplete)")
     s.add_argument("--json", action="store_true", help="print the check result as JSON")
