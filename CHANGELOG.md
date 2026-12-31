@@ -7,6 +7,7 @@
 - In pseudonymous mode, mask code owners and the reviewers and commit authors listed in self-reported PR changes.
 
 ### Added
+- `grokmap trend --until YYYY-MM-DD` sets an inclusive UTC end date, optionally paired with `--since`.
 - Docs: add minimal copy-pasteable PR-only GitHub Actions workflow under `## In CI` in `README.md`.
 
 ### Added

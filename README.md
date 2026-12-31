@@ -261,7 +261,7 @@ Commit `.grokmap/ledger.jsonl` so your whole team shares one map. It's one JSON 
 | `grokmap quiz [paths] [--uncommitted \| --staged \| --diff main]` | A quiz brief for your agent: the exact lines you haven't shown you understand, plus grading rules. `--level hard` for tougher questions and stricter grading. |
 | `grokmap mark <files…> --score 0.8 [--method quiz\|explain\|review\|pair]` | Record understanding. `quiz` and `explain` are graded; `review` (they read it) always counts as skimmed; `pair` means you worked through the code together. `path:10-40` or `--lines` for line ranges, folders expand to their files. |
 | `grokmap diff [--base origin/main]` | The AI-written lines a branch adds and how many are understood. `--markdown` for a PR comment, `--max-unread N` (or `--max-unread-critical N`, for critical paths only) to gate merges. |
-| `grokmap trend [--by week\|month] [--commits [--first-parent]]` | How much of the code added over time was written by each agent; `--commits` counts commits instead of lines, `--first-parent` each merged change once. |
+| `grokmap trend [--since DATE] [--until DATE] [--by week\|month] [--commits [--first-parent]]` | How much of the code added over time was written by each agent; `--commits` counts commits instead of lines, `--first-parent` each merged change once. |
 | `grokmap who <path>` | Who understands the AI-written code in a file or folder, and whether its owners have checked it. |
 | `grokmap digest [--days 7]` | What changed this week: new AI-written code, what the team checked, the understood-% trend, and what's still unverified (with owners). Markdown for a team update. |
 | `grokmap check [--max-debt 40] [--critical]` | Exits 1 above the limit. For CI. On a shallow clone it exits 2 instead of guessing (`--allow-shallow` to check anyway; `diff --max-unread` and `badge` do the same). |
@@ -440,6 +440,11 @@ It also writes the repo summary to the job page, uploads the heatmap as an artif
 4. **Debt** = unread AI lines + ½ × (skimmed + fading) AI lines, divided by all meaningful lines. Human-written code counts as zero debt, so a repository that's mostly human has low debt even if nobody has verified its AI code; `status` also shows the plainer number, the share of AI-written lines someone has understood.
 
 `grokmap trend` uses `git log --numstat` with the same detection, so you can see when AI started writing most of your code. Lines count in the week or month (UTC) of their author date, so rebased work keeps its original date. Results are cached in git's directory, and later runs read only the new commits.
+
+For a sprint or release window, run `grokmap trend --since 2026-10-01 --until 2026-12-31`.
+Either bound can be omitted. Both dates are inclusive (UTC), so a partial week or month counts
+only changes inside the range. With `--commits --first-parent`, a merged branch counts on the
+merge's author date. Relative starts such as `--since "6 months ago"` still work.
 
 Blame results are cached per file in git's own directory (`.git/grokmap/`), checked against history on every run. Measured on [fastapi](https://github.com/fastapi/fastapi) (2,855 scanned files, 236,000 lines, 8,187 commits) on a 2-core Xeon cloud VM: the first `grokmap status` took 65 s, later runs about 1 s. First scans scale with cores (`GROKMAP_JOBS`), are saved as they go, and `report` and `trend` take longer.
 

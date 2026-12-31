@@ -1,5 +1,6 @@
 import json
 
+import pytest
 from conftest import CLAUDE_TRAILER
 
 from grokmap.cli import main
@@ -33,6 +34,45 @@ def test_trend_by_month_and_empty_repo(mixed_repo, tmp_path):
     by, buckets = collect(mixed_repo.root, Config(), by="month")
     assert by == "month" and len(buckets) == 1 and buckets[0].start.day == 1
     assert collect(Repo(tmp_path / "empty").root, Config()) == ("week", [])
+
+
+@pytest.mark.parametrize("by", ["week", "month"])
+def test_trend_filters_author_dates_before_bucketing(repo, capsys, by):
+    # All four commits fall in the same UTC week and month. The middle two
+    # bracket January 2 in UTC despite the different local author dates.
+    dates = ["2026-01-01T23:59:59Z", "2026-01-01T19:00:00-05:00", "2026-01-03T00:59:59+01:00", "2026-01-03T00:00:00Z"]
+    for i, stamp in enumerate(dates):
+        repo.write(f"f{i}.py", "x = 1\n" * (i + 1))
+        repo.git("add", "-A")
+        repo.git("commit", "-qm", f"change {i}", "--date", stamp)
+
+    args = ["-C", str(repo.root), "trend", "--by", by, "--json"]
+    assert main([*args, "--since", "2026-01-02", "--until", "2026-01-02"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["summary"]["human"] == 5
+    assert len(data["periods"]) == 1
+
+    # Changing the range must not require rebuilding the history cache.
+    assert main([*args, "--until", "2026-01-02", "--commits"]) == 0
+    assert json.loads(capsys.readouterr().out)["summary"]["human"] == 3
+    assert main([*args, "--until", "2025-12-31"]) == 0
+    assert json.loads(capsys.readouterr().out)["periods"] == []
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--until", "2026-02-29"], "--until"),
+        (["--until", "20260101"], "YYYY-MM-DD"),
+        (["--since", "2026-02-30"], "since"),
+        (["--since", "2026-01-03", "--until", "2026-01-02"], "--since"),
+    ],
+)
+def test_trend_rejects_invalid_date_ranges(repo, capsys, args, message):
+    assert main(["-C", str(repo.root), "trend", *args]) == 2
+    result = capsys.readouterr()
+    assert message in result.err
+    assert not result.out
 
 
 def test_pr_diff_only_counts_branch_lines(mixed_repo):
@@ -126,7 +166,7 @@ def test_trend_counts_commits_and_merged_changes(repo, capsys):
         repo.write(f"f{i}.py", f"y = {i}\n")
         repo.commit(f"agent {i}" + CLAUDE_TRAILER)
     repo.git("checkout", "-q", "main")
-    repo.git("merge", "-q", "--no-ff", "agent", "-m", "merge the agent branch")
+    repo.git("merge", "-q", "--no-ff", "agent", "-m", "merge the agent branch", env={"GIT_AUTHOR_DATE": "2026-01-07T12:00:00Z"})
     root = str(repo.root)
     assert main(["-C", root, "trend", "--commits", "--json"]) == 0
     s = json.loads(capsys.readouterr().out)["summary"]
@@ -134,4 +174,9 @@ def test_trend_counts_commits_and_merged_changes(repo, capsys):
     assert main(["-C", root, "trend", "--commits", "--first-parent", "--json"]) == 0
     s = json.loads(capsys.readouterr().out)["summary"]
     assert (s["ai"], s["human"]) == (1, 1)  # the base commit, and the merge standing for the whole agent branch
+    args = ["-C", root, "trend", "--commits", "--first-parent", "--json"]
+    assert main([*args, "--until", "2026-01-06"]) == 0
+    assert json.loads(capsys.readouterr().out)["summary"]["ai"] == 0
+    assert main([*args, "--since", "2026-01-07", "--until", "2026-01-07"]) == 0
+    assert json.loads(capsys.readouterr().out)["summary"]["ai"] == 1
     assert main(["-C", root, "trend", "--first-parent"]) == 2
