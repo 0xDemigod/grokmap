@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- Docs: add minimal copy-pasteable PR-only GitHub Actions workflow under `## In CI` in `README.md`.
+
+### Added
 
 - `grokmap tour --json` prints the tour's totals and the files to start with as JSON, including `schema_version`. It still writes nothing.
 - `grokmap config reset KEY` restores a scalar setting (`pass_score`, `decay_days`, or `max_debt`) to its default value.
