@@ -22,6 +22,55 @@ def test_status_and_json(mixed_repo, capsys):
     assert data["total"]["ai"] == 12 and data["files"]["src/bot.py"]["tools"] == {"copilot": 5}
 
 
+def test_status_critical_only_uses_critical_totals_in_every_format(mixed_repo, capsys, tmp_path):
+    mixed_repo.write(".grokmap.toml", '[grokmap]\ncritical = ["src/bot.py"]\n')
+    args = ("-C", str(mixed_repo.root), "status")
+    plain = json.loads(run(capsys, *args, "--json")[1])
+    assert plain["total"]["ai"] == 12
+
+    args = (*args, "--critical-only")
+    code, out, err = run(capsys, *args)
+    assert code == 0 and not err
+    assert "5 in 1 file" in out and "src/bot.py" in out and "src/ai.py" not in out
+
+    target = tmp_path / "critical.json"
+    code, out, err = run(capsys, *args, "--markdown", "--json-out", str(target))
+    assert code == 0 and not err
+    assert "5 of 5 lines" in out and "src/bot.py" in out and "src/ai.py" not in out
+    code, out, err = run(capsys, *args, "--json")
+    assert code == 0 and not err
+    data = json.loads(out)
+    assert data == json.loads(target.read_text(encoding="utf-8"))
+    assert data["total"] == data["critical"] == plain["critical"]
+    assert list(data["files"]) == data["critical_files"] == ["src/bot.py"]
+
+    code, out, err = run(capsys, *args, "--format", "csv")
+    assert code == 0 and not err
+    assert [row[0] for row in csv.reader(out.splitlines())] == ["path", "src/bot.py"]
+
+
+def test_status_critical_only_without_matches_keeps_json_usable(mixed_repo, capsys):
+    args = ("-C", str(mixed_repo.root), "status", "--critical-only", "--json")
+    for patterns, message in [("[]", "no critical paths configured"), ('["missing/**"]', "no files match")]:
+        mixed_repo.write(".grokmap.toml", f"[grokmap]\ncritical = {patterns}\n")
+        code, out, err = run(capsys, *args)
+        assert code == 0 and message in err
+        data = json.loads(out)
+        assert data["files"] == {} and data["critical_files"] == []
+        assert data["total"]["lines"] == 0 and data["critical"] is None
+
+
+def test_status_critical_only_author_filters_rows_not_scope(mixed_repo, repo_with_understanders, capsys):
+    mixed_repo.write(".grokmap.toml", '[grokmap]\ncritical = ["src/bot.py"]\n')
+    args = (*repo_with_understanders, "status", "--critical-only", "--author")
+    data = json.loads(run(capsys, *args, "Dana Lee", "--json")[1])
+    assert data["files"] == {} and data["critical_files"] == []
+    assert data["total"]["ai"] == 5
+    data = json.loads(run(capsys, *args, "dev@example.com", "--json")[1])
+    assert list(data["files"]) == ["src/bot.py"]
+    assert data["total"]["ai"] == 5
+
+
 def test_status_top_limit_and_unlimited(mixed_repo, capsys):
     root = str(mixed_repo.root)
     code, out_one, _ = run(capsys, "-C", root, "status", "--top", "1")
