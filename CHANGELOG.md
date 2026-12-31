@@ -5,12 +5,14 @@
 ### Fixed
 
 - In pseudonymous mode, mask code owners and the reviewers and commit authors listed in self-reported PR changes.
+- A record whose note contains a Unicode line break (U+2028, U+2029 or U+0085) is no longer skipped as malformed.
 
 ### Added
 - Docs: add minimal copy-pasteable PR-only GitHub Actions workflow under `## In CI` in `README.md`.
 
 ### Added
 
+- `grokmap verify-ledger [--json]` checks the ledger for damaged lines, prints the number and the problem of each, and exits 1 if there are any.
 - `grokmap tour --json` prints the tour's totals and the files to start with as JSON, including `schema_version`. It still writes nothing.
 - `grokmap config reset KEY` restores a scalar setting (`pass_score`, `decay_days`, or `max_debt`) to its default value.
 - `grokmap status --sort {debt,lines,ai,name}` sorts the file list by debt (default), lines, AI lines, or path name.

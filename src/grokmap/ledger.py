@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -114,6 +116,7 @@ def _record(d: dict) -> Record:
     )
 
 
+_LINE_KEY = re.compile(r"[0-9a-f]{8}")  # what scan.line_hash writes
 _WARNED: set[tuple] = set()
 
 
@@ -124,14 +127,12 @@ def record_key(rec: Record) -> tuple:
     return (rec.path, rec.who, rec.at, rec.method, rec.score, rec.hashes, rec.keys)
 
 
-def load_ledger(root: Path, warn: bool = True, path: Path | None = None) -> list[Record]:
-    p = path or LEDGER_OVERRIDE or ledger_path(root)
+def _read(p: Path) -> Iterator[tuple[int, Record | str]]:
+    """Each line of the ledger file that isn't blank or a comment: its number, and its record or what is wrong with it."""
     if not p.exists():
-        return []
-    records: list[Record] = []
-    seen: set[tuple] = set()
-    bad: list[int] = []
-    for n, raw in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
+        return
+    # not splitlines(): it also splits at U+2028 and U+0085, which a note can hold unescaped
+    for n, raw in enumerate(p.read_text(encoding="utf-8", errors="replace").split("\n"), start=1):
         raw = raw.strip()
         if not raw or raw.startswith("#"):
             continue
@@ -139,8 +140,43 @@ def load_ledger(root: Path, warn: bool = True, path: Path | None = None) -> list
             d = json.loads(raw)
             if not isinstance(d, dict):
                 raise ValueError("not an object")
-            rec = _record(d)
-        except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+            yield n, _record(d)
+        except json.JSONDecodeError as exc:
+            yield n, f"not valid JSON: {exc.msg} (column {exc.colno})"
+        except KeyError as exc:
+            yield n, f"no {exc.args[0]}"
+        except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+            yield n, str(exc)
+
+
+def verify_ledger(root: Path) -> tuple[int, list[tuple[int, str]]]:
+    """How many records of the ledger are fine, and the number and problem of every other line.
+
+    Those are the lines load_ledger skips, and records with a cut-off `keys` or `lines`: they load, but match no code.
+    """
+    good = 0
+    errors: list[tuple[int, str]] = []
+    for n, rec in _read(LEDGER_OVERRIDE or ledger_path(root)):
+        if isinstance(rec, str):
+            errors.append((n, rec))
+            continue
+        damaged = [
+            name for name, parts in (("keys", rec.keys), ("lines", rec.hashes)) if not all(map(_LINE_KEY.fullmatch, parts))
+        ]
+        if damaged:
+            errors.append((n, f"{' and '.join(damaged)} must be groups of 8 hex digits"))
+        else:
+            good += 1
+    return good, errors
+
+
+def load_ledger(root: Path, warn: bool = True, path: Path | None = None) -> list[Record]:
+    p = path or LEDGER_OVERRIDE or ledger_path(root)
+    records: list[Record] = []
+    seen: set[tuple] = set()
+    bad: list[int] = []
+    for n, rec in _read(p):
+        if isinstance(rec, str):
             bad.append(n)  # hand edits and merge debris: skip the line, keep the rest
             continue
         # union merges and cherry-picks can copy the same record twice; count it once
