@@ -60,7 +60,9 @@ def test_one_word_for_the_unverified_state():
 def test_report_has_live_file_filter():
     """The riskiest-files table has a live, case-insensitive filter with a friendly empty message."""
     html = _read("src/grokmap/report_template.html")
-    assert 'placeholder="Filter files..."' in html
+    assert 'placeholder="Filter files... (/)"' in html
+    assert 'aria-keyshortcuts="/"' in html
+    assert 'title="Press / to focus, Escape to clear"' in html
     assert '$("q").addEventListener("input", drawFiles)' in html
     assert "f.p.toLowerCase().includes(q)" in html
     assert '"No matching files"' in html
