@@ -183,15 +183,28 @@ def collect(
     use_cache: bool = True,
     commits: bool = False,
     first_parent: bool = False,
+    until: str | None = None,
 ) -> tuple[str, list[Bucket]]:
     """Lines added per period (UTC, by author date), split into human and per-agent. Merges are skipped.
 
+    Both date bounds are inclusive and apply before grouping into weeks or months.
     With `commits`, each bucket counts commits instead of lines (every non-merge commit, whatever it
     touched). With `first_parent` too, it counts merged changes: each commit on the branch's own line
     (`git log --first-parent`) once, where a merge commit stands for the whole branch it merged and
     counts as AI if any commit on that branch does. One long unsquashed branch then counts once.
     """
-    cutoff = since_date(since) if since else None
+    start = since_date(since) if since is not None else date.min
+    end = date.max
+    if until is not None:
+        try:
+            end = date.fromisoformat(until)
+            if end.isoformat() != until:
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"--until must be a date in YYYY-MM-DD format, not {until!r}") from None
+    if start > end:
+        raise ValueError("--since must not be later than --until")
+
     head = gitutil.head_sha(root)
     if head is None:
         return "week", []
@@ -208,7 +221,7 @@ def collect(
             if len(parts) < 4:
                 continue
             when = datetime.fromtimestamp(int(parts[1]), UTC).date()
-            if cutoff and when < cutoff:
+            if not start <= when <= end:
                 continue
             branch = gitutil.run_git(["rev-list", "--no-merges", f"{parts[2]}..{parts[3]}"], root, check=False).split()
             tools = Counter()
@@ -221,7 +234,7 @@ def collect(
             rows.append((when, tools.most_common(1)[0][0] if tools else None, 1))
     for sha, (ts, name, email, message, added_by_path) in all_rows.items():
         when = datetime.fromtimestamp(ts, UTC).date()
-        if cutoff and when < cutoff:
+        if not start <= when <= end:
             continue
         if on_line is not None and sha not in on_line:
             continue

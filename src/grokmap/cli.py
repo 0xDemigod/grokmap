@@ -271,7 +271,9 @@ def cmd_trend(args) -> int:
     try:
         if args.first_parent and not args.commits:
             raise ValueError("--first-parent goes with --commits")
-        by, buckets = trend.collect(root, cfg, args.by, args.since, commits=args.commits, first_parent=args.first_parent)
+        by, buckets = trend.collect(
+            root, cfg, args.by, args.since, commits=args.commits, first_parent=args.first_parent, until=args.until
+        )
     except ValueError as exc:
         print(f"grokmap trend: {exc}", file=sys.stderr)
         return 2
@@ -1058,7 +1060,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("trend", help="AI-written vs human-written lines added over time")
     s.add_argument("--by", choices=("auto", "week", "month"), default="auto")
-    s.add_argument("--since", help="only commits after this date, e.g. 2026-01-01 or '6 months ago'")
+    s.add_argument("--since", help="include commits on or after this UTC date, e.g. 2026-01-01 or '6 months ago'")
+    s.add_argument("--until", help="include commits on or before this UTC date (YYYY-MM-DD)")
     s.add_argument("--commits", action="store_true", help="count commits marked as AI instead of lines added")
     s.add_argument(
         "--first-parent", action="store_true", help="with --commits: count each merged change once (git log --first-parent)"
