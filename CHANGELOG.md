@@ -18,6 +18,7 @@
 - `Report:` add clickable column sorting to the HTML report file table
 - `Report:` add a 'Copy Markdown summary' button to the HTML report
 - `Report:` press `/` to focus the file filter and Escape to clear it.
+- `Report:` filter the HTML report file table to critical paths only.
 - `grokmap badge` accepts `-o FILE` / `--out FILE` to write the SVG badge or JSON endpoint to a chosen path.
 - `grokmap critical --json` and `grokmap ignore --json` report the updated paths, schema version and whether `--remove` was used.
 - `grokmap badge --style flat-square` draws square corners. The default stays rounded. Custom labels containing double quotes now produce valid SVG.

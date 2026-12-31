@@ -240,6 +240,20 @@ def test_report_has_no_per_person_table_unless_asked(mixed_repo, capsys, tmp_pat
     assert 'id="by-person-card" hidden' in plain.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("critical", [False, True])
+def test_report_critical_filter(mixed_repo, capsys, tmp_path, critical):
+    root = str(mixed_repo.root)
+    if critical:
+        assert run(capsys, "-C", root, "critical", "src/ai.py", "src/human.py")[0] == 0
+    report = tmp_path / "report.html"
+    assert run(capsys, "-C", root, "report", "-o", str(report))[0] == 0
+    html = report.read_text(encoding="utf-8")
+    assert '<label hidden><input type="checkbox" id="crit-only"> critical paths only</label>' in html
+    payload = json.loads(html.split("const DATA = ", 1)[1].split(";\n", 1)[0])
+    flagged = {file["p"] for file in payload["files"] if file["c"]}
+    assert flagged == ({"src/ai.py", "src/human.py"} if critical else set())
+
+
 def test_badge_style_and_custom_label(mixed_repo, capsys, tmp_path):
     output = tmp_path / "badge.svg"
     args = ("-C", str(mixed_repo.root), "badge", "-o", str(output))
