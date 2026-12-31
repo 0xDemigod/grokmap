@@ -167,7 +167,12 @@ Prefer Docker? `docker build -t grokmap-mcp .` in this repo, then use `docker ru
 | `quiz_brief` | The exact lines you haven't shown you understand, plus grading rules. |
 | `record_understanding` | Records a quiz, explanation, review or pairing result in the shared ledger. A quiz or explanation needs the `quiz_id` from `quiz_brief` and covers only that brief's lines; clients that support it ask the person to confirm. The only tool that writes. |
 | `pr_comprehension` | The AI-written lines a branch adds and how many are understood. |
+| `grokmap_diff` | Compare HEAD with `main` or another local base and optionally check unverified AI line limits before opening a PR. |
 | `ai_trend` | How much of the code added each week or month each agent wrote. |
+
+For example, call `grokmap_diff` with `{"base":"main","max_unread":20,"max_unread_critical":0}`.
+The result includes `passed: true` if the branch adds at most 20 unverified AI lines and none on critical paths.
+Without limits, `passed` is omitted. A shallow clone can report counts but cannot check limits.
 
 [![Grok-map MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/Aadithya-kl/grokmap/badges/card.svg)](https://glama.ai/mcp/servers/Aadithya-kl/grokmap)
 

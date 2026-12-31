@@ -493,6 +493,23 @@ def pr_comprehension(base: str = "origin/main", repo: str | None = None) -> dict
     return _shallow(root, data)
 
 
+def grokmap_diff(
+    base: str = "main", repo: str | None = None, max_unread: int | None = None, max_unread_critical: int | None = None
+) -> dict:
+    """Compare a branch with its base and optionally check its unverified AI lines against the CLI limits."""
+    for name, limit in (("max_unread", max_unread), ("max_unread_critical", max_unread_critical)):
+        if limit is not None and (type(limit) is not int or limit < 0):
+            raise ValueError(f"{name} must be a non-negative integer")
+    out = pr_comprehension(base, repo)
+    if max_unread is not None or max_unread_critical is not None:
+        if out.get("shallow"):
+            raise ValueError("Cannot check limits on a shallow clone. Fetch the full history with git fetch --unshallow.")
+        out["passed"] = (max_unread is None or out["unread"] <= max_unread) and (
+            max_unread_critical is None or out["critical_unread"] <= max_unread_critical
+        )
+    return out
+
+
 def ai_trend(by: str = "auto", since: str | None = None, repo: str | None = None) -> dict:
     """AI-written vs human-written lines added per week or month, by agent."""
     root, cfg = _root(repo)

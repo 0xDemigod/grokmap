@@ -397,6 +397,23 @@ def pr_comprehension(
 
 @server.tool(annotations=READ)
 @friendly
+def grokmap_diff(
+    base: Annotated[str, Field(description="Local base ref to compare with HEAD.")] = "main",
+    repo: RepoArg = None,
+    max_unread: Annotated[int | None, Field(ge=0, description="Maximum unverified AI lines added across the branch.")] = None,
+    max_unread_critical: Annotated[
+        int | None, Field(ge=0, description="Maximum unverified AI lines added on critical paths.")
+    ] = None,
+) -> m.BranchDiff:
+    """Check comprehension debt before opening a PR. Returns the branch summary and per-file counts.
+
+    Supply either or both limits for a pass/fail decision. Equality passes. Checking limits requires full history.
+    """
+    return m.BranchDiff.model_validate(agent_tools.grokmap_diff(base, repo, max_unread, max_unread_critical))
+
+
+@server.tool(annotations=READ)
+@friendly
 def ai_trend(
     by: Annotated[Literal["auto", "week", "month"], Field(description="Bucket size.")] = "auto",
     since: Annotated[str | None, Field(description="Only commits after this date, e.g. '2026-01-01' or '6 months ago'.")] = None,
