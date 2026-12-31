@@ -95,3 +95,36 @@ def test_pr_comment_cannot_be_broken_out_of():
     assert "\n" not in out and "\\|" in out and "|x" not in out.replace("\\|", "")
     assert md_code("plain.py") == "`plain.py`"
     assert md_code("`tick.py") == "`` `tick.py ``"
+
+
+def test_pseudonyms_cover_owners_and_self_reported_changes(branch_repo, tmp_path, capsys):
+    from grokmap.config import load_config
+
+    repo = branch_repo
+    cli = ["-C", str(repo.root)]
+    email = "reviewer@example.org"
+    repo.write(".grokmap.toml", f'[grokmap]\npeople = "pseudonymous"\n[grokmap.owners]\n"**" = ["{email}"]\n')
+    assert main([*cli, "mark", "src/extra.py", "--score", "1", "--who", email]) == 0
+    repo.commit("record review", author=("Reviewer", email))
+    capsys.readouterr()
+    person = load_config(repo.root).person(email)
+    report = tmp_path / "report.html"
+    assert main([*cli, "report", "--by-person", "-o", str(report)]) == 0
+    html = report.read_text(encoding="utf-8")
+    assert person in html and email not in html
+    capsys.readouterr()
+    for args in (["who", "src/extra.py"], ["who", "src/extra.py", "--json"], ["status", "--json"]):
+        assert main([*cli, *args]) == 0
+        out = capsys.readouterr().out
+        assert person in out and email not in out
+
+    trusted = tmp_path / "trusted.jsonl"
+    trusted.write_text("")
+    for fmt in ("--json", "--markdown"):
+        assert main([*cli, "--ledger-file", str(trusted), "diff", "--base", "main", fmt]) == 0
+        out = capsys.readouterr().out
+        assert email not in out and person in out
+        if fmt == "--json":
+            claims = json.loads(out)["self_reported"]
+            assert claims["records"][0]["who"] == person
+            assert claims["committers"] == [person]

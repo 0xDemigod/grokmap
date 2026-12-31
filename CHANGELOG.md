@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- In pseudonymous mode, mask code owners and the reviewers and commit authors listed in self-reported PR changes.
+
 ### Added
 - Docs: add minimal copy-pasteable PR-only GitHub Actions workflow under `## In CI` in `README.md`.
 
