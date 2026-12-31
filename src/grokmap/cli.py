@@ -17,7 +17,7 @@ from grokmap import __version__, gitutil, prdiff, trend
 from grokmap.badge import render_badge, render_endpoint
 from grokmap.config import DEFAULT_TOML, ConfigError, load_config
 from grokmap.fsutil import UnsafePathError, safe_append, safe_write
-from grokmap.ledger import METHODS, ledger_path, load_ledger
+from grokmap.ledger import METHODS, ledger_path, load_ledger, verify_ledger
 from grokmap.quiz import BulkMark, build_targets, check_paths, empty_reason, mark, render_json, render_markdown, truncate
 from grokmap.report import render_report, write_report
 from grokmap.scan import STATE_GITIGNORE, scan_repo
@@ -842,6 +842,25 @@ def _completion_words() -> tuple[list[str], list[str]]:
     return commands, flags
 
 
+def cmd_verify_ledger(args) -> int:
+    root, _ = _context(args)
+    records, errors = verify_ledger(root)
+    if args.json:
+        out = {
+            "schema_version": SCHEMA_VERSION,
+            "ok": not errors,
+            "records": records,
+            "errors": [{"line": n, "error": error} for n, error in errors],
+        }
+        print(json.dumps(out, indent=2))
+        return 1 if errors else 0
+    verdict = _c("FAIL", "31") if errors else _c("PASS", "32")
+    print(f"grokmap verify-ledger {verdict}: {records} good record(s), {len(errors)} damaged line(s)")
+    for n, error in errors:
+        print(f"  line {n}: {error}")
+    return 1 if errors else 0
+
+
 def cmd_doctor(args) -> int:
     import shutil
 
@@ -1078,6 +1097,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true", help="print the check result as JSON")
     s.add_argument("-q", "--quiet", action="store_true", help="suppress stdout, including JSON, and use the exit code")
     s.set_defaults(func=cmd_check)
+
+    s = sub.add_parser("verify-ledger", help="exit 1 if the ledger has damaged lines (for CI)")
+    s.add_argument("--json", action="store_true", help="machine-readable JSON output")
+    s.set_defaults(func=cmd_verify_ledger)
 
     s = sub.add_parser("doctor", help="check repo and environment setup")
     s.add_argument("--json", action="store_true", help="machine-readable JSON output")

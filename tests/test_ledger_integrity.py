@@ -370,3 +370,78 @@ def test_mcp_server_asks_the_person_to_confirm_when_it_can(mixed_repo, monkeypat
     assert rec["source"] == "mcp:Claude Code" and rec["confirmed"] is True
     asyncio.run(mcp_server.record_understanding(0.8, quiz_id=qid, ctx=None))  # no elicitation support
     assert json.loads(ledger_path(mixed_repo.root).read_text().splitlines()[-1])["confirmed"] is False
+
+
+@pytest.mark.parametrize("sep", ["\u2028", "\u2029", "\x85"])
+def test_a_note_with_a_unicode_line_break_keeps_its_record(mixed_repo, sep):
+    root = str(mixed_repo.root)
+    assert main(["-C", root, "mark", "src/ai.py", "--score", "1", "--note", f"one{sep}two"]) == 0
+    assert [r.note for r in load_ledger(mixed_repo.root)] == [f"one{sep}two"]
+    assert main(["-C", root, "verify-ledger"]) == 0
+
+
+def _verify(repo, capsys, *options):
+    code = main([*options, "-C", str(repo.root), "verify-ledger", "--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["schema_version"] == 1
+    assert out["ok"] is (code == 0) is (not out["errors"])
+    return code, out
+
+
+def test_verify_ledger_names_every_damaged_line(mixed_repo, capsys):
+    good_v2 = {**{k: v for k, v in GOOD.items() if k != "lines"}, "v": 2, "keys": "abcdef12abcdef12"}
+    no_path = {k: v for k, v in GOOD.items() if k != "path"}
+    _write_ledger(
+        mixed_repo,
+        "# a comment",
+        GOOD,
+        "",
+        "<<<<<<< HEAD",  # 4
+        good_v2,
+        json.dumps(GOOD)[:-20],  # 6
+        "[1, 2]",  # 7
+        no_path,  # 8
+        {**GOOD, "score": 1.5},  # 9
+        {**GOOD, "method": "guess"},  # 10
+        {**GOOD, "at": "yesterday"},  # 11
+        {**good_v2, "keys": "abcdef12abcdef"},  # 12
+        {**GOOD, "lines": "abcdefgh"},  # 13
+        GOOD,
+    )
+    code, out = _verify(mixed_repo, capsys)
+    assert (code, out["records"]) == (1, 3)
+    errors = {e["line"]: e["error"] for e in out["errors"]}
+    assert list(errors) == [4, 6, 7, 8, 9, 10, 11, 12, 13]
+    assert "path" in errors[8] and "score" in errors[9] and "guess" in errors[10]
+    assert "keys" in errors[12] and "lines" in errors[13]
+
+    assert main(["-C", str(mixed_repo.root), "verify-ledger"]) == 1
+    text = capsys.readouterr().out
+    assert "FAIL" in text and all(f"line {n}: " in text for n in errors)
+
+
+def test_verify_ledger_reports_every_line_that_loading_skips(mixed_repo, capsys):
+    bad = ["{", "null", {**GOOD, "at": 5}, {**GOOD, "who": 1}, {**GOOD, "score": None}, {**GOOD, "lines": 7}]
+    _write_ledger(mixed_repo, *bad, GOOD)
+    assert len(load_ledger(mixed_repo.root)) == 1
+    assert f"skipped {len(bad)} malformed" in capsys.readouterr().err
+    _, out = _verify(mixed_repo, capsys)
+    assert [e["line"] for e in out["errors"]] == list(range(1, len(bad) + 1))
+
+
+def test_verify_ledger_passes_on_a_good_ledger_or_none(mixed_repo, capsys):
+    assert _verify(mixed_repo, capsys) == (0, {"schema_version": 1, "ok": True, "records": 0, "errors": []})
+    root = str(mixed_repo.root)
+    assert main(["-C", root, "mark", "src/ai.py", "--score", "1"]) == 0
+    capsys.readouterr()
+    assert _verify(mixed_repo, capsys)[1]["records"] == 1
+    assert main(["-C", root, "verify-ledger"]) == 0
+    assert "PASS" in capsys.readouterr().out
+
+
+def test_verify_ledger_reads_the_ledger_file_option(mixed_repo, tmp_path, capsys):
+    _write_ledger(mixed_repo, GOOD)
+    other = tmp_path / "base.jsonl"
+    other.write_text("{\n", encoding="utf-8")
+    code, out = _verify(mixed_repo, capsys, "--ledger-file", str(other))
+    assert (code, [e["line"] for e in out["errors"]]) == (1, [1])
