@@ -100,7 +100,7 @@ td.path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 .tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .tools input[type=search] { flex: 1; min-width: 200px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
 .tools input[type=search]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.tools label { font-size: 13px; color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center; }
+.tools label:not([hidden]) { font-size: 13px; color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center; }
 .empty { color: var(--ink-2); font-size: 13px; padding: 12px 0; }
 footer { color: var(--ink-2); font-size: 12px; line-height: 1.6; }
 footer code { font-size: 12px; }
@@ -224,7 +224,7 @@ footer code { font-size: 12px; }
   <section class="card">
     <h2>Riskiest files</h2>
     <p class="sub">Sorted by debt lines: AI-written lines nobody has shown they understand (fading and skimmed count half).</p>
-    <div class="tools"><input id="q" type="search" placeholder="Filter files... (/)" title="Press / to focus, Escape to clear" aria-label="Filter files by path" aria-keyshortcuts="/"><label><input type="checkbox" id="all"> show all files</label><button class="export-csv-button" id="export-csv" type="button">Export CSV</button></div>
+    <div class="tools"><input id="q" type="search" placeholder="Filter files... (/)" title="Press / to focus, Escape to clear" aria-label="Filter files by path" aria-keyshortcuts="/"><label><input type="checkbox" id="all"> show all files</label><label hidden><input type="checkbox" id="crit-only"> critical paths only</label><button class="export-csv-button" id="export-csv" type="button">Export CSV</button></div>
     <div style="overflow-x:auto"><table id="files">
       <thead>
         <tr>
@@ -587,7 +587,8 @@ function mini(f) {
 function drawFiles() {
   const q = $("q").value.trim().toLowerCase();
   const all = $("all").checked;
-  let rows = DATA.files.filter(f => !q || f.p.toLowerCase().includes(q));
+  const critOnly = $("crit-only").checked;
+  let rows = DATA.files.filter(f => (!critOnly || f.c) && (!q || f.p.toLowerCase().includes(q)));
   if (!all) {
     rows = rows.filter(file => file.d > 0);
   };
@@ -611,7 +612,7 @@ function drawFiles() {
 
   const tb = $("files").querySelector("tbody");
   if (!rows.length) {
-    tb.innerHTML = `<tr><td colspan="8" class="empty">${q ? "No matching files" : "No comprehension debt. Every AI-written line has been understood by someone."}</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="8" class="empty">${q ? "No matching files" : critOnly ? "No comprehension debt on critical paths." : "No comprehension debt. Every AI-written line has been understood by someone."}</td></tr>`;
     return;
   }
   tb.innerHTML = rows.map(f => {
@@ -651,6 +652,10 @@ document.addEventListener("keydown", e => {
   $("q").focus();
 });
 $("all").addEventListener("change", drawFiles);
+const criticalFilter = $("crit-only");
+criticalFilter.closest("label").hidden = !DATA.files.some(f => f.c);
+if (criticalFilter.closest("label").hidden) criticalFilter.checked = false;
+criticalFilter.addEventListener("change", drawFiles);
 function csvCell(v) {
   const s = String(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

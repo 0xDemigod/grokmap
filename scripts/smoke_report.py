@@ -11,6 +11,53 @@ from pathlib import Path
 from playwright.sync_api import Page, sync_playwright
 
 
+def check_critical_filter(page: Page, theme: str, errors: list[str]) -> None:
+    critical = page.locator("#crit-only")
+    all_files = page.locator("#all")
+    search = page.locator("#q")
+    rows = page.locator("#files tbody tr")
+    paths = page.locator("#files tbody .path")
+    original_rows = rows.all_text_contents()
+    files = page.evaluate("DATA.files")
+    critical_paths = {"★ " + f["p"] for f in files if f["c"]}
+    if not critical_paths:
+        if critical.is_visible() or critical.is_checked():
+            errors.append(f"{theme}: critical filter was not hidden when no files are critical")
+        return
+    if not critical.is_visible() or critical.is_checked():
+        errors.append(f"{theme}: critical filter not visible and unchecked by default")
+        return
+
+    critical.focus()
+    page.keyboard.press("Space")
+    debt_paths = {"★ " + f["p"] for f in files if f["c"] and f["d"] > 0}
+    shown = paths.all_text_contents()
+    if not critical.is_checked() or len(shown) != min(15, len(debt_paths)) or not set(shown) <= debt_paths:
+        errors.append(f"{theme}: critical-only view did not filter the default debt list")
+    if not debt_paths and "No comprehension debt on critical paths." not in rows.all_text_contents():
+        errors.append(f"{theme}: empty critical-only debt list has misleading text")
+
+    all_files.check()
+    if set(paths.all_text_contents()) != critical_paths:
+        errors.append(f"{theme}: show all files did not include every critical path")
+    search.fill("___grokmap_critical_filter_smoke___/")
+    if "No matching files" not in rows.all_text_contents():
+        errors.append(f"{theme}: search did not combine with critical-only filtering")
+    page.keyboard.press("Escape")
+    if search.input_value() or not all_files.is_checked() or not critical.is_checked():
+        errors.append(f"{theme}: Escape changed a checkbox or did not clear the search")
+    if set(paths.all_text_contents()) != critical_paths:
+        errors.append(f"{theme}: Escape did not restore the critical-only list")
+
+    critical.uncheck()
+    all_paths = {("★ " if f["c"] else "") + f["p"] for f in files}
+    if set(paths.all_text_contents()) != all_paths or not all_files.is_checked():
+        errors.append(f"{theme}: disabling critical-only did not restore all files")
+    all_files.uncheck()
+    if rows.all_text_contents() != original_rows:
+        errors.append(f"{theme}: disabling both filters did not restore the default list")
+
+
 def check_search_shortcuts(page: Page, errors: list[str]) -> None:
     search = page.locator("#q")
     rows = page.locator("#files tbody tr")
@@ -28,6 +75,9 @@ def check_search_shortcuts(page: Page, errors: list[str]) -> None:
         page.keyboard.press("Escape")
         if search.input_value() or rows.all_text_contents() != original_rows:
             errors.append(f"{theme}: Escape did not clear the filter and restore the file list")
+        check_critical_filter(page, theme, errors)
+        if page.evaluate("document.documentElement.scrollWidth") > page.viewport_size["width"] + 1:
+            errors.append(f"{theme}: file controls overflow the viewport")
 
 
 def main(path: str) -> int:
