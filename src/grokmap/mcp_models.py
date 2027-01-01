@@ -169,6 +169,11 @@ class PrComprehension(_Model):
     markdown: str = Field(description="Ready-to-post pull request comment.")
 
 
+class BranchDiff(PrComprehension):
+    critical_unread: int = Field(description="Unverified AI-written lines added on critical paths.")
+    passed: bool | None = Field(default=None, description="Whether all supplied limits are met. Omitted without limits.")
+
+
 class TrendSummary(_Model):
     human: int
     ai: int

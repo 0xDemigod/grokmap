@@ -8,6 +8,8 @@
 - A record whose note contains a Unicode line break (U+2028, U+2029 or U+0085) is no longer skipped as malformed.
 
 ### Added
+
+- MCP: `grokmap_diff` compares a branch with a local base and optionally checks total and critical-path unverified AI line limits.
 - `grokmap status --critical-only` limits file lists and summary totals to the configured critical paths.
 - `grokmap trend --until YYYY-MM-DD` sets an inclusive UTC end date, optionally paired with `--since`.
 - Docs: add minimal copy-pasteable PR-only GitHub Actions workflow under `## In CI` in `README.md`.
