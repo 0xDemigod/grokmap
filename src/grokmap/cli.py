@@ -11,6 +11,7 @@ import signal
 import sys
 import tomllib
 import webbrowser
+from dataclasses import replace
 from pathlib import Path
 
 from grokmap import __version__, gitutil, prdiff, trend
@@ -127,6 +128,13 @@ _STATUS_SORT_KEYS = {
 def cmd_status(args) -> int:
     root, cfg = _context(args)
     scan, res = _analyze(root, cfg, args.no_cache)
+    if args.critical_only:
+        if not cfg.critical:
+            print("grokmap status: no critical paths configured (grokmap critical PATH adds one)", file=sys.stderr)
+        elif not res.critical_files:
+            print("grokmap status: no files match the configured critical paths", file=sys.stderr)
+        # Scope the totals before --author narrows just the displayed rows.
+        res = replace(res, files={p: res.files[p] for p in res.critical_files}, total=res.critical)
     files = res.files
     filtered = args.author is not None
     if filtered:
@@ -181,7 +189,8 @@ def cmd_status(args) -> int:
     print(f"{_c('Grok-map', '1')} · {root.name} @ {scan.head[:10]}")
     print()
     print(f"  Comprehension debt   {_debt_label(t.debt_pct, t.ai)}")
-    print(f"  Lines scanned        {t.lines:,} in {len(res.files):,} files")
+    unit = "file" if len(res.files) == 1 else "files"
+    print(f"  Lines scanned        {t.lines:,} in {len(res.files):,} {unit}")
     if scan.excluded or scan.skipped:
         print(f"  Not scanned          {scan.excluded:,} excluded by config, {len(scan.skipped):,} binary, minified or too long")
     print(
@@ -1041,6 +1050,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="sort order for the file list (default: debt)",
     )
     s.add_argument("--author", metavar="NAME_OR_EMAIL", help="only list files this person understands")
+    s.add_argument("--critical-only", action="store_true", help="limit files and totals to configured critical paths")
     s.add_argument("--json", action="store_true", help="machine-readable output")
     s.add_argument("--markdown", action="store_true", help="markdown summary (for PR comments and CI job summaries)")
     s.add_argument("--format", choices=("text", "csv"), default="text", help="output format (default: text)")
