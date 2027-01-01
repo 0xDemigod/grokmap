@@ -264,7 +264,7 @@ Commit `.grokmap/ledger.jsonl` so your whole team shares one map. It's one JSON 
 | `grokmap trend [--since DATE] [--until DATE] [--by week\|month] [--commits [--first-parent]]` | How much of the code added over time was written by each agent; `--commits` counts commits instead of lines, `--first-parent` each merged change once. |
 | `grokmap who <path>` | Who understands the AI-written code in a file or folder, and whether its owners have checked it. |
 | `grokmap digest [--days 7]` | What changed this week: new AI-written code, what the team checked, the understood-% trend, and what's still unverified (with owners). Markdown for a team update. |
-| `grokmap check [--max-debt 40] [--critical]` | Exits 1 above the limit. For CI. On a shallow clone it exits 2 instead of guessing (`--allow-shallow` to check anyway; `diff --max-unread` and `badge` do the same). |
+| `grokmap check [--max-debt 40] [--critical \| --per-package]` | Exits 1 above the limit. For CI. `--per-package` checks each package of a monorepo and names those above it. On a shallow clone it exits 2 instead of guessing (`--allow-shallow` to check anyway; `diff --max-unread` and `badge` do the same). |
 | `grokmap verify-ledger` | Exits 1 if `.grokmap/ledger.jsonl` has damaged lines, such as merge leftovers or cut-off records, and names each one. For CI. `--json` for scripts. |
 | `grokmap badge` | An SVG badge for your README: ![comprehension debt badge](docs/badge-example.svg) (`--json` for a shields.io endpoint). |
 | `grokmap init [--ci]` | Adds config, ledger and `.gitattributes`; `--ci` also adds a GitHub workflow (PR comments, badge, weekly digest). |
@@ -471,6 +471,7 @@ decay_days = 180        # 0 = understanding never fades
 max_debt = 40           # default limit for `grokmap check`
 exclude = ["docs/**", "examples/**"]
 critical = ["src/payments/**", "src/auth/**"]
+packages = ["packages/*", "apps/*"]   # the packages of a monorepo, see below
 ignore_commits = ["3f2a9c1"]   # formatting commits blame should look past
 people = "pseudonymous"        # show person-1a2b3c instead of emails (the ledger keeps emails)
 
@@ -486,6 +487,14 @@ render-farm = "author:render-farm"
 ```
 
 Lock files, build output, vendored code, minified files, media and binaries are skipped by default. Globs work like `.gitignore` paths with a slash: `docs/**` is the top-level `docs` folder, `**/docs/**` is a `docs` folder at any depth, and a pattern with no slash (`*.lock`) matches file names anywhere. `grokmap status` says how many files were left out. Every setting is checked when it's read: a typo or an impossible value is an error, not silently ignored.
+
+### Monorepos
+
+`packages` lists the folders that are packages. A glob names a folder from the top of the repository, so `packages/*` is each folder in `packages` and `backend` is the top-level `backend`. A file counts in the innermost package it is in. `packages/**` is an error, since every folder below would be a package: list each level, such as `packages/*` and `packages/*/plugins/*`.
+
+- `grokmap status` prints a row for each package (lines, AI share, debt, riskiest file) and one for the code outside every package. `--json` has them under `packages`.
+- The report has a "By package" table, and its treemap starts at the packages.
+- `grokmap check --per-package` fails if any package is above the limit. It doesn't check the code outside every package; plain `grokmap check` covers the whole repository. It exits 2 if no file is in a package.
 
 ## FAQ
 

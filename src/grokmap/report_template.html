@@ -221,6 +221,12 @@ footer code { font-size: 12px; }
     <div id="treemap" role="group" aria-label="Treemap of files colored by comprehension debt. Tab to a box for its numbers; Enter opens a folder."></div>
   </section>
 
+  <section class="card" id="packages-card" hidden>
+    <h2>By package</h2>
+    <p class="sub">The folders listed as packages in the settings, most debt lines first. A file counts in the innermost one it is in.</p>
+    <div style="overflow-x:auto"><table id="packages"><thead><tr><th>Package</th><th class="num">Lines</th><th class="num">AI lines</th><th class="num">Not verified</th><th class="num">Debt</th><th>Breakdown</th><th>Riskiest file</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
   <section class="card">
     <h2>Riskiest files</h2>
     <p class="sub">Sorted by debt lines: AI-written lines nobody has shown they understand (fading and skimmed count half).</p>
@@ -429,10 +435,20 @@ function nodeTip(n) {
 }
 
 // ---------- tree ----------
+const PACKAGES = new Set(DATA.packages.map(p => p.p));
+// the parts of a file's path; its package is the first part, so that the map starts at the packages
+function pathParts(path) {
+  const parts = path.split("/");
+  for (let i = parts.length - 1; i > 0; i--) {
+    const folder = parts.slice(0, i).join("/");
+    if (PACKAGES.has(folder)) return [folder, ...parts.slice(i)];
+  }
+  return parts;
+}
 function buildTree(files) {
   const root = { name: DATA.repo, path: "", dir: true, children: new Map() };
   for (const f of files) {
-    const parts = f.p.split("/"); let node = root;
+    const parts = pathParts(f.p); let node = root;
     for (let i = 0; i < parts.length - 1; i++) {
       const path = parts.slice(0, i + 1).join("/");
       if (!node.children.has(parts[i])) node.children.set(parts[i], { name: parts[i], path, dir: true, children: new Map() });
@@ -460,7 +476,11 @@ function buildTree(files) {
       while (cur.dir && cur.children.size === 1 && [...cur.children.values()][0].dir) {
         cur = [...cur.children.values()][0]; label += "/" + cur.name;
       }
-      if (cur !== c) { cur = Object.assign({}, cur, { name: label }); n.children.set(key, cur); }
+      if (cur !== c) {
+        // a package keeps its name
+        cur = PACKAGES.has(c.path) ? { ...c, children: cur.children } : Object.assign({}, cur, { name: label });
+        n.children.set(key, cur);
+      }
       collapse(cur);
     }
   })(root);
@@ -623,6 +643,14 @@ function drawFiles() {
       <td>${Object.keys(f.k).map(k => `<span class="pill">${esc(k)}</span>`).join("") || (aiN ? "nobody yet" : "–")}</td></tr>`;
   }).join("");
 }
+function drawPackages() {
+  $("packages-card").hidden = !DATA.packages.length;
+  $("packages").querySelector("tbody").innerHTML = DATA.packages.map(p => {
+    const aiN = fileAILines(p);
+    return `<tr><td class="${p.p ? "path" : ""}">${p.p ? esc(p.p) : "outside every package"}</td><td class="num">${fmt(p.n)}</td><td class="num">${fmt(aiN)}</td><td class="num">${fmt(p.x)}</td>
+      <td class="num">${aiN ? p1(pct(p.d, p.n)) : "–"}</td><td>${mini(p)}</td><td class="path">${p.r ? esc(p.r) : "–"}</td></tr>`;
+  }).join("");
+}
 function drawSide() {
   const tools = Object.entries(T.tools);
   const toolUnd = {};
@@ -724,7 +752,7 @@ function drawTrend() {
   $("trend-sub").textContent = `Lines added per ${tr.by}: ${p1(tr.summary.ai_pct)} written by AI agents. Merge commits are skipped.`;
 }
 if (DATA.note) { $("note").textContent = DATA.note; $("note").hidden = false; }
-drawAll(); drawFiles(); drawSide(); drawTrend();
+drawAll(); drawPackages(); drawFiles(); drawSide(); drawTrend();
 let rt2; addEventListener("resize", () => { clearTimeout(rt2); rt2 = setTimeout(() => { if (!$("trend-card").hidden) drawTrend(); }, 150); });
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawTreemap, 120); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawTreemap);
