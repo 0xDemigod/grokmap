@@ -167,7 +167,12 @@ Prefer Docker? `docker build -t grokmap-mcp .` in this repo, then use `docker ru
 | `quiz_brief` | The exact lines you haven't shown you understand, plus grading rules. |
 | `record_understanding` | Records a quiz, explanation, review or pairing result in the shared ledger. A quiz or explanation needs the `quiz_id` from `quiz_brief` and covers only that brief's lines; clients that support it ask the person to confirm. The only tool that writes. |
 | `pr_comprehension` | The AI-written lines a branch adds and how many are understood. |
+| `grokmap_diff` | Compare HEAD with `main` or another local base and optionally check unverified AI line limits before opening a PR. |
 | `ai_trend` | How much of the code added each week or month each agent wrote. |
+
+For example, call `grokmap_diff` with `{"base":"main","max_unread":20,"max_unread_critical":0}`.
+The result includes `passed: true` if the branch adds at most 20 unverified AI lines and none on critical paths.
+Without limits, `passed` is omitted. A shallow clone can report counts but cannot check limits.
 
 [![Grok-map MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/Aadithya-kl/grokmap/badges/card.svg)](https://glama.ai/mcp/servers/Aadithya-kl/grokmap)
 
@@ -256,7 +261,7 @@ Commit `.grokmap/ledger.jsonl` so your whole team shares one map. It's one JSON 
 | Command | What it does |
 |---|---|
 | `grokmap tour` | A first look at any repository in one command: how much AI wrote, how much anyone understands, where to start, and a quiz to try. Writes nothing. `--json` for scripts. |
-| `grokmap status [--author NAME_OR_EMAIL]` | Debt, AI share, who understands what, riskiest files. `--author` filters the file list by who understands the code. `--json` and `--markdown` for scripts and PR comments. |
+| `grokmap status [--critical-only] [--author NAME_OR_EMAIL]` | Debt, AI share, who understands what, riskiest files. `--critical-only` scopes the report to critical paths. `--author` filters the file list by who understands the code. `--json` and `--markdown` for scripts and PR comments. |
 | `grokmap report [-o file] [--open]` | Self-contained HTML heatmap: a zoomable treemap, hover details, filterable file table, light and dark themes. |
 | `grokmap quiz [paths] [--uncommitted \| --staged \| --diff main]` | A quiz brief for your agent: the exact lines you haven't shown you understand, plus grading rules. `--level hard` for tougher questions and stricter grading. |
 | `grokmap mark <files…> --score 0.8 [--method quiz\|explain\|review\|pair]` | Record understanding. `quiz` and `explain` are graded; `review` (they read it) always counts as skimmed; `pair` means you worked through the code together. `path:10-40` or `--lines` for line ranges, folders expand to their files. |
@@ -264,7 +269,7 @@ Commit `.grokmap/ledger.jsonl` so your whole team shares one map. It's one JSON 
 | `grokmap trend [--since DATE] [--until DATE] [--by week\|month] [--commits [--first-parent]]` | How much of the code added over time was written by each agent; `--commits` counts commits instead of lines, `--first-parent` each merged change once. |
 | `grokmap who <path>` | Who understands the AI-written code in a file or folder, and whether its owners have checked it. |
 | `grokmap digest [--days 7]` | What changed this week: new AI-written code, what the team checked, the understood-% trend, and what's still unverified (with owners). Markdown for a team update. |
-| `grokmap check [--max-debt 40] [--critical]` | Exits 1 above the limit. For CI. On a shallow clone it exits 2 instead of guessing (`--allow-shallow` to check anyway; `diff --max-unread` and `badge` do the same). |
+| `grokmap check [--max-debt 40] [--critical \| --per-package]` | Exits 1 above the limit. For CI. `--per-package` checks each package of a monorepo and names those above it. On a shallow clone it exits 2 instead of guessing (`--allow-shallow` to check anyway; `diff --max-unread` and `badge` do the same). |
 | `grokmap verify-ledger` | Exits 1 if `.grokmap/ledger.jsonl` has damaged lines, such as merge leftovers or cut-off records, and names each one. For CI. `--json` for scripts. |
 | `grokmap badge` | An SVG badge for your README: ![comprehension debt badge](docs/badge-example.svg) (`--json` for a shields.io endpoint). |
 | `grokmap init [--ci]` | Adds config, ledger and `.gitattributes`; `--ci` also adds a GitHub workflow (PR comments, badge, weekly digest). |
@@ -278,6 +283,8 @@ Commit `.grokmap/ledger.jsonl` so your whole team shares one map. It's one JSON 
 | `grokmap mcp` | Runs the MCP server over stdio (needs `grokmap[mcp]`). |
 
 For example, `grokmap status --author dana@example.com` lists files where Dana has shown understanding of at least one current AI-written line. The filter matches the recorded name or email case-insensitively. In pseudonymous mode, it uses the same lowercase spelling as the ledger’s pseudonym generator. Summary totals still describe the whole repository.
+
+Use `grokmap status --critical-only` to limit the file list and totals to paths marked critical. Add `--author` to narrow the list further while keeping totals for all critical files. When no paths match, JSON and CSV remain usable and the explanation goes to stderr.
 
 ## In CI
 
@@ -355,6 +362,15 @@ jobs:
 ```
 
 The action also exposes `steps.grokmap.outputs.debt` (comprehension debt %) and `steps.grokmap.outputs.ai-lines` (AI-written lines at `HEAD`) for later steps in the same job.
+
+### GitLab CI
+
+Copy the job in [`ci/gitlab-ci.yml`](ci/gitlab-ci.yml) into your `.gitlab-ci.yml`. It runs on merge requests and on your default branch, prints the summary in the job log and keeps the HTML heatmap as an artifact. On merge requests it also prints the AI-written lines the change adds, compared with the target branch.
+
+- **Full history:** the job sets `GIT_DEPTH: "0"`. GitLab clones only the latest commits by default, and blame needs all of them.
+- **A note on the merge request:** add a masked CI/CD variable `GROKMAP_GITLAB_TOKEN` with a project access token (Reporter role, `api` scope). The job then posts one note and keeps it up to date. Don't mark the variable as protected, or merge requests from unprotected branches don't get it. Anyone who can push a branch can use the token in a job.
+- **Limits:** everything is report-only until you uncomment one of the last lines of the script. Settings and ledger come from the target branch, as in the Action. The job itself comes from the merge request's own `.gitlab-ci.yml`, so a change to that file needs a review.
+- **Merge requests from forks** run in the fork, without your token, so they get no note. The job fetches the target branch from your project, which works when your project is public.
 
 ### Troubleshooting FAQ
 
@@ -460,6 +476,7 @@ decay_days = 180        # 0 = understanding never fades
 max_debt = 40           # default limit for `grokmap check`
 exclude = ["docs/**", "examples/**"]
 critical = ["src/payments/**", "src/auth/**"]
+packages = ["packages/*", "apps/*"]   # the packages of a monorepo, see below
 ignore_commits = ["3f2a9c1"]   # formatting commits blame should look past
 people = "pseudonymous"        # show person-1a2b3c instead of emails (the ledger keeps emails)
 
@@ -475,6 +492,14 @@ render-farm = "author:render-farm"
 ```
 
 Lock files, build output, vendored code, minified files, media and binaries are skipped by default. Globs work like `.gitignore` paths with a slash: `docs/**` is the top-level `docs` folder, `**/docs/**` is a `docs` folder at any depth, and a pattern with no slash (`*.lock`) matches file names anywhere. `grokmap status` says how many files were left out. Every setting is checked when it's read: a typo or an impossible value is an error, not silently ignored.
+
+### Monorepos
+
+`packages` lists the folders that are packages. A glob names a folder from the top of the repository, so `packages/*` is each folder in `packages` and `backend` is the top-level `backend`. A file counts in the innermost package it is in. `packages/**` is an error, since every folder below would be a package: list each level, such as `packages/*` and `packages/*/plugins/*`.
+
+- `grokmap status` prints a row for each package (lines, AI share, debt, riskiest file) and one for the code outside every package. `--json` has them under `packages`.
+- The report has a "By package" table, and its treemap starts at the packages.
+- `grokmap check --per-package` fails if any package is above the limit. It doesn't check the code outside every package; plain `grokmap check` covers the whole repository. It exits 2 if no file is in a package.
 
 ## FAQ
 

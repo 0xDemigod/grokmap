@@ -79,6 +79,19 @@ class LineState:
 
 
 @dataclass
+class Package:
+    """One package of a monorepo, or (with no path) the files outside every package."""
+
+    path: str | None
+    stats: Stats = field(default_factory=Stats)
+    files: list[str] = field(default_factory=list)
+    riskiest: str | None = None  # the file with the most debt, if any has some
+
+    def to_dict(self) -> dict:
+        return {"path": self.path, **self.stats.to_dict(), "files": len(self.files), "riskiest_file": self.riskiest}
+
+
+@dataclass
 class Result:
     files: dict[str, Stats]
     line_states: dict[str, list[LineState]]
@@ -86,6 +99,7 @@ class Result:
     by_dir: dict[str, Stats]
     critical: Stats
     critical_files: list[str]
+    packages: list[Package] = field(default_factory=list)  # empty unless the settings list packages; most debt first
 
 
 def _record_state(rec: Record, cfg: Config, now: datetime) -> str:
@@ -169,7 +183,21 @@ def evaluate(scan: Scan, records: list[Record], cfg: Config, now: datetime | Non
         if cfg.is_critical(path):
             critical.add(st)
             critical_files.append(path)
-    return Result(files, line_states, total, dict(by_dir), critical, sorted(critical_files))
+    return Result(files, line_states, total, dict(by_dir), critical, sorted(critical_files), _packages(files, cfg))
+
+
+def _packages(files: dict[str, Stats], cfg: Config) -> list[Package]:
+    if not cfg.packages:
+        return []
+    found: dict[str | None, Package] = {}
+    for path, st in files.items():
+        name = cfg.package_of(path)
+        package = found.setdefault(name, Package(name))
+        package.stats.add(st)
+        package.files.append(path)
+        if st.debt > (files[package.riskiest].debt if package.riskiest else 0):
+            package.riskiest = path
+    return sorted(found.values(), key=lambda p: (p.path is None, -p.stats.debt, p.path))
 
 
 def ranges(numbers: list[int]) -> list[tuple[int, int]]:

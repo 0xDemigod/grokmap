@@ -87,8 +87,10 @@ def test_mcp_server_lists_and_calls_tools(mixed_repo, monkeypatch):
             "quiz_brief",
             "record_understanding",
             "pr_comprehension",
+            "grokmap_diff",
             "ai_trend",
         }
+        assert tools["grokmap_diff"].annotations.read_only_hint is True
         assert tools["comprehension_risk"].annotations.read_only_hint is True
         assert tools["record_understanding"].annotations.read_only_hint is False
         res = await server.call_tool("comprehension_risk", {"paths": ["src/ai.py"], "repo": str(mixed_repo.root)})
@@ -174,7 +176,7 @@ def test_every_mcp_tool_declares_an_output_schema():
     from grokmap.mcp_server import server
 
     tools = asyncio.run(server.list_tools())
-    assert len(tools) == 7
+    assert len(tools) == 8
     for t in tools:
         assert t.output_schema, t.name
         assert t.annotations is not None, t.name
@@ -212,3 +214,33 @@ def test_docs_name_the_versions_the_code_needs():
     assert f"version {min_cli} or later" in readme
     site = (root / "site/index.html").read_text(encoding="utf-8")
     assert f'"softwareVersion": "{grokmap.__version__}"' in site
+
+
+def test_grokmap_diff_checks_branch_and_critical_limits(mixed_repo):
+    repo = mixed_repo
+    repo.write(".grokmap.toml", '[grokmap]\ncritical = ["src/pay/**"]\n')
+    repo.commit("config")
+    repo.git("checkout", "-q", "-b", "feature")
+    repo.write("src/pay/new.py", "def f():\n    return 1\n")
+    repo.write("src/other.py", "x = 1\n")
+    repo.commit("feat" + CLAUDE_TRAILER)
+    root = str(repo.root)
+    out = agent_tools.grokmap_diff(repo=root)
+    assert out["base"] == "main" and out["unread"] == 3 and out["critical_unread"] == 2
+    assert "passed" not in out
+    assert agent_tools.grokmap_diff(repo=root, max_unread=3, max_unread_critical=2)["passed"]
+    assert not agent_tools.grokmap_diff(repo=root, max_unread=2)["passed"]
+    assert not agent_tools.grokmap_diff(repo=root, max_unread=3, max_unread_critical=0)["passed"]
+    assert agent_tools.grokmap_diff("HEAD", root, max_unread=0)["passed"]
+
+
+def test_grokmap_diff_refuses_invalid_or_incomplete_checks(mixed_repo, monkeypatch):
+    root = str(mixed_repo.root)
+    with pytest.raises(ValueError, match="cannot compare"):
+        agent_tools.grokmap_diff("missing", root)
+    with pytest.raises(ValueError, match="max_unread"):
+        agent_tools.grokmap_diff(repo=root, max_unread=-1)
+    monkeypatch.setattr(agent_tools.gitutil, "is_shallow", lambda root: True)
+    assert agent_tools.grokmap_diff(repo=root)["shallow"]
+    with pytest.raises(ValueError, match="shallow"):
+        agent_tools.grokmap_diff(repo=root, max_unread_critical=0)

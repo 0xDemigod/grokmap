@@ -169,6 +169,7 @@ def test_stdio_end_to_end(mixed_repo):
             "who_understands": ({"path": "src"}, m.WhoUnderstands),
             "quiz_brief": ({"paths": ["src/ai.py"]}, m.QuizBrief),
             "pr_comprehension": ({"base": "HEAD"}, m.PrComprehension),
+            "grokmap_diff": ({"base": "HEAD", "max_unread": 0}, m.BranchDiff),
             "ai_trend": ({}, m.AiTrend),
         }
         brief = None
@@ -178,6 +179,8 @@ def test_stdio_end_to_end(mixed_repo):
             assert not result.get("isError"), result
             assert "outputSchema" in tools[name]
             model.model_validate(result["structuredContent"])
+            if name == "grokmap_diff":
+                assert result["structuredContent"]["passed"] is True
             if name == "quiz_brief":
                 brief = result["structuredContent"]
         res = _rpc(

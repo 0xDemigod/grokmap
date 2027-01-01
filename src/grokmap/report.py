@@ -40,6 +40,20 @@ def build_payload(scan: Scan, result: Result, repo_name: str, trend: dict | None
         "total": total.to_dict(),
         "critical": result.critical.to_dict() if result.critical_files else None,
         "files": files,
+        "packages": [
+            {
+                "p": p.path,
+                "n": p.stats.lines,
+                "h": p.stats.human,
+                "u": p.stats.understood,
+                "f": p.stats.fading,
+                "s": p.stats.skimmed,
+                "x": p.stats.unread,
+                "d": round(p.stats.debt, 1),
+                "r": p.riskiest,
+            }
+            for p in result.packages
+        ],
         "trend": trend,
         "note": note,
     }

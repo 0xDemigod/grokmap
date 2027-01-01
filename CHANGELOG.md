@@ -8,12 +8,17 @@
 - A record whose note contains a Unicode line break (U+2028, U+2029 or U+0085) is no longer skipped as malformed.
 
 ### Added
+
 - `grokmap progress --format {text,md,csv,json}` exports the weekly progress table as Markdown or CSV; the existing text and `--json` output are unchanged.
+- MCP: `grokmap_diff` compares a branch with a local base and optionally checks total and critical-path unverified AI line limits.
+- `grokmap status --critical-only` limits file lists and summary totals to the configured critical paths.
 - `grokmap trend --until YYYY-MM-DD` sets an inclusive UTC end date, optionally paired with `--since`.
 - Docs: add minimal copy-pasteable PR-only GitHub Actions workflow under `## In CI` in `README.md`.
+- `ci/gitlab-ci.yml`: a GitLab CI job with the summary, the HTML report as an artifact and, on merge requests, the AI-written lines the change adds, also as a note when a token is set. The README's CI section describes it.
 
 ### Added
 
+- Monorepos: `packages = ["packages/*"]` in the settings gives `grokmap status` a row for each package, and the report a "By package" table and a treemap that starts at the packages. `grokmap check --per-package` fails if any package is above the limit.
 - `grokmap verify-ledger [--json]` checks the ledger for damaged lines, prints the number and the problem of each, and exits 1 if there are any.
 - `grokmap tour --json` prints the tour's totals and the files to start with as JSON, including `schema_version`. It still writes nothing.
 - `grokmap config reset KEY` restores a scalar setting (`pass_score`, `decay_days`, or `max_debt`) to its default value.
