@@ -1,0 +1,79 @@
+# Grok-map on GitLab: https://github.com/Aadithya-kl/grokmap
+# Copy this job into your .gitlab-ci.yml. It is report-only until you uncomment a limit at the end.
+# - merge requests: the AI-written lines the change adds and how many anyone understands
+# - every run: the summary in the job log and the HTML heatmap as an artifact
+# To get the merge request summary as a note, add the CI/CD variable GROKMAP_GITLAB_TOKEN: a project
+# access token with the Reporter role and the api scope (CI_JOB_TOKEN can't write notes).
+grokmap:
+  image: python:3.12
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  variables:
+    GIT_DEPTH: "0"  # blame needs the full history
+  script:
+    - pip install --quiet --root-user-action=ignore grokmap  # or pin a version: grokmap==X.Y.Z
+    # On a merge request, .grokmap.toml and the ledger come from the target branch, so a merge request
+    # can't improve its own numbers by adding ledger lines or changing the settings.
+    - |
+      if [ -n "$CI_MERGE_REQUEST_IID" ]; then
+        BASE="origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+        if [ "$CI_MERGE_REQUEST_PROJECT_ID" != "$CI_PROJECT_ID" ]; then
+          # in a fork's pipeline, origin is the fork, whose copy of the target branch can be old
+          git fetch --quiet "$CI_MERGE_REQUEST_PROJECT_URL.git" "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/$BASE"
+        fi
+        d="$(mktemp -d)"
+        git show "$BASE:.grokmap.toml" > "$d/grokmap.toml" 2>/dev/null \
+          || git show "$BASE:pyproject.toml" > "$d/grokmap.toml" 2>/dev/null \
+          || rm -f "$d/grokmap.toml"
+        git show "$BASE:.grokmap/ledger.jsonl" > "$d/ledger.jsonl" 2>/dev/null || : > "$d/ledger.jsonl"
+        GROKMAP_FLAGS="--config-file $d/grokmap.toml --ledger-file $d/ledger.jsonl"
+      fi
+    - grokmap $GROKMAP_FLAGS status --markdown --top 10
+    - grokmap $GROKMAP_FLAGS report -o grokmap-report.html
+    - |
+      if [ -n "$CI_MERGE_REQUEST_IID" ]; then
+        grokmap $GROKMAP_FLAGS diff --base "$BASE" --markdown > "$d/note.md"
+        cat "$d/note.md"
+      fi
+    # one note per merge request, kept up to date
+    - |
+      if [ -n "$CI_MERGE_REQUEST_IID" ] && [ -n "$GROKMAP_GITLAB_TOKEN" ]; then
+        python - "$d/note.md" <<'PY'
+      import json, os, sys
+      from urllib.request import Request, urlopen
+
+      api = os.environ["CI_API_V4_URL"]
+      notes = f"{api}/projects/{os.environ['CI_MERGE_REQUEST_PROJECT_ID']}/merge_requests/{os.environ['CI_MERGE_REQUEST_IID']}/notes"
+      headers = {"PRIVATE-TOKEN": os.environ["GROKMAP_GITLAB_TOKEN"], "Content-Type": "application/json"}
+
+      def call(method, url, data=None):
+          body = None if data is None else json.dumps(data).encode()
+          with urlopen(Request(url, body, headers, method=method), timeout=30) as reply:
+              return json.load(reply)
+
+      def own_note():
+          me, page = call("GET", f"{api}/user")["id"], 1
+          while found := call("GET", f"{notes}?sort=asc&per_page=100&page={page}"):
+              for note in found:
+                  if note["author"]["id"] == me and note["body"].startswith("<!-- grokmap:pr-summary -->"):
+                      return note["id"]
+              page += 1
+
+      try:
+          text = {"body": open(sys.argv[1], encoding="utf-8").read()}
+          note = own_note()
+          call("PUT", f"{notes}/{note}", text) if note else call("POST", notes, text)
+      except (OSError, ValueError) as exc:
+          print(f"grokmap: couldn't post the note ({exc}). Does GROKMAP_GITLAB_TOKEN have the api scope? The table is in the log above.")
+      PY
+      fi
+    # Limits. The first two are for merge requests, the last one is for the whole repository.
+    # - if [ -n "$CI_MERGE_REQUEST_IID" ]; then grokmap $GROKMAP_FLAGS diff --base "$BASE" --max-unread-critical 0; fi
+    # - if [ -n "$CI_MERGE_REQUEST_IID" ]; then grokmap $GROKMAP_FLAGS diff --base "$BASE" --max-unread 200; fi
+    # - grokmap $GROKMAP_FLAGS check --max-debt 40
+  artifacts:
+    when: always  # also when a limit fails the job
+    expose_as: Grok-map report
+    paths:
+      - grokmap-report.html
