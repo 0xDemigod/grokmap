@@ -479,7 +479,7 @@ Lock files, build output, vendored code, minified files, media and binaries are 
 
 ### Monorepos
 
-`packages` lists the folders that are packages. A glob names a folder from the top of the repository, so `packages/*` is each folder in `packages` and `backend` is the top-level `backend`. A file counts in the innermost package it is in.
+`packages` lists the folders that are packages. A glob names a folder from the top of the repository, so `packages/*` is each folder in `packages` and `backend` is the top-level `backend`. A file counts in the innermost package it is in. `packages/**` is an error, since every folder below would be a package: list each level, such as `packages/*` and `packages/*/plugins/*`.
 
 - `grokmap status` prints a row for each package (lines, AI share, debt, riskiest file) and one for the code outside every package. `--json` has them under `packages`.
 - The report has a "By package" table, and its treemap starts at the packages.

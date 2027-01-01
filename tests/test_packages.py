@@ -46,6 +46,20 @@ def test_a_file_is_in_the_innermost_package(globs, path, package):
     assert Config(packages=globs).package_of(path) == package
 
 
+@pytest.mark.parametrize("glob", ["packages/**", "./packages/**/", "packages/**/*", "**"])
+def test_a_glob_for_folders_at_any_depth_is_an_error(monorepo, capsys, glob):
+    """In pnpm it stops at each package.json. Here every folder below packages/a would be a package."""
+    monorepo.write(".grokmap.toml", f'[grokmap]\npackages = ["{glob}"]\n')
+    code, out = _run(monorepo, capsys, "status")
+    assert code != 0 and glob in out.err
+
+
+def test_a_folder_below_any_depth_can_be_named(monorepo, capsys):
+    monorepo.write(".grokmap.toml", '[grokmap]\npackages = ["**/src"]\n')
+    code, out = _run(monorepo, capsys, "status", "--json")
+    assert [p["path"] for p in json.loads(out.out)["packages"]] == ["packages/api/src", "packages/web/src", None]
+
+
 def test_status_has_a_row_for_each_package(monorepo, capsys):
     code, out = _run(monorepo, capsys, "status", "--json")
     data = json.loads(out.out)

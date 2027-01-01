@@ -210,6 +210,11 @@ def _load_config(root: Path) -> Config:
     for s in cfg.skip:
         if s not in VALID_SKIP:
             raise ConfigError(f"skip entries must be in {VALID_SKIP}, not {s!r}")
+    for g in cfg.packages:
+        if re.search(r"(^|/)\*\*(/\*)*/*$", g):
+            raise ConfigError(
+                f"packages takes one glob for each level, such as 'packages/*': {g!r} makes every folder below a package"
+            )
     for c in cfg.ignore_commits:
         if not re.fullmatch(r"[0-9a-fA-F]{7,40}", c):
             raise ConfigError(f"ignore_commits takes commit hashes (7 to 40 hex characters), not {c!r}")
